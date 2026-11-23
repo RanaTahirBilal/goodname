@@ -125,3 +125,98 @@ test('the authorship limitation is a list item, not a second headline', () => {
     'the authorship limitation sits outside the list of what the number means'
   );
 });
+
+/* ------------------------------------------- the question on the page */
+
+/**
+ * The block that asks the customer whose words a result is.
+ *
+ * Scoped the same way and for the same reason as the Limitations section
+ * above: so the words have to be in the component that shows them.
+ */
+function authorshipSection(): string {
+  const source = readFileSync(REPORT, 'utf8');
+
+  const start = source.indexOf('function Authorship(');
+  assert.notEqual(start, -1, 'the report no longer asks who wrote a result');
+
+  const rest = source.slice(start + 1);
+  const end = rest.search(/\n(?:function|export|\/\* -)/);
+
+  return (end === -1 ? rest : rest.slice(0, end))
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, ' ')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ');
+}
+
+/**
+ * The cost is stated before the buttons.
+ *
+ * Answering honestly takes the result out of Source Authority, so the score
+ * falls. A customer who discovers that afterwards has been tricked into it,
+ * and a product that asks people to be honest about themselves cannot start
+ * by being dishonest about what honesty costs them.
+ */
+test('the question says plainly that answering will lower the score', () => {
+  const section = authorshipSection();
+
+  assert.match(
+    section,
+    /lower this score/i,
+    'the question no longer says that answering reduces the figure'
+  );
+
+  const warning = section.indexOf('lower this score');
+  const firstButton = section.indexOf('<button');
+  assert.ok(
+    warning < firstButton,
+    'the cost is stated after the buttons, where somebody has already clicked'
+  );
+});
+
+/**
+ * And is not dressed up as a favour.
+ *
+ * "Help us improve your score" is the phrasing this would drift towards,
+ * and it would be false: the only direction this answer moves the number is
+ * down.
+ */
+test('the question is not sold as a way to improve the score', () => {
+  const section = authorshipSection();
+
+  assert.doesNotMatch(
+    section,
+    /improve your score|boost|increase your score/i,
+    'the question implies that answering helps the number'
+  );
+});
+
+/**
+ * Silence is a legitimate answer with a consequence, and the consequence is
+ * stated. Leaving it out would make ignoring the question look neutral when
+ * it is the option that keeps the higher number.
+ */
+test('the question says what happens if it is ignored', () => {
+  const section = authorshipSection();
+
+  assert.match(section, /do not have to answer/i, 'the customer is not told the question is optional');
+  assert.match(
+    section,
+    /stays counted/i,
+    'the page does not say that an unanswered result keeps counting'
+  );
+});
+
+/**
+ * Neither answer is the default, for the reason Uphold is last in the review
+ * queue: the click that changes what a report says about somebody should be
+ * deliberate rather than the one already under the cursor.
+ */
+test('neither answer is preselected', () => {
+  const section = authorshipSection();
+
+  assert.doesNotMatch(section, /autoFocus|defaultChecked|checked=\{true\}/, 'an answer is preselected');
+
+  assert.match(section, /I wrote or placed this/, 'the claim-it button is gone');
+  assert.match(section, /Somebody else did/, 'the deny-it button is gone');
+});

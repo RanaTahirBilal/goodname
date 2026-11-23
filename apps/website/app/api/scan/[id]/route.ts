@@ -121,6 +121,12 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
       presenceHistory: history,
       evidence: rebuilt.evidence,
       awaitingConfirmation: rebuilt.awaitingConfirmation,
+      /**
+       * Results counted as somebody else's regard that the customer has not
+       * ruled on. Sent even when empty, so the screen can tell "nothing to
+       * ask" apart from an older server that does not know the question.
+       */
+      awaitingAuthorship: rebuilt.awaitingAuthorship,
       presence: rebuilt.presence,
       risk: rebuilt.risk,
       confidence: rebuilt.confidence,

@@ -206,7 +206,22 @@ function sourceAuthority(records: EvidenceRecord[]): DimensionResult {
    */
   const earned = records.filter((r) => r.classification === 'earned');
   const independent = earned.filter(isIndependent);
-  const ours = earned.length - independent.length;
+
+  /**
+   * Two different reasons to leave something out, and they are not
+   * interchangeable.
+   *
+   * This was one count called `ours`, every exclusion lumped together, which
+   * was correct for exactly as long as the only way to be excluded was a
+   * placement we declared. The moment a customer could answer "I wrote that",
+   * the report started telling them that their own podcast appearance was
+   * "placed on your behalf" — us taking credit for their work in the sentence
+   * whose whole purpose is declining to take credit for ours. Found by
+   * clicking the button rather than by reading the diff.
+   */
+  const excludedRecords = earned.filter((r) => !isIndependent(r));
+  const yours = excludedRecords.filter((r) => r.authorship.createdBy === 'customer').length;
+  const ours = excludedRecords.length - yours;
 
   const total = independent.reduce((s, r) => s + r.authority * decayOf(r), 0);
 
@@ -233,14 +248,22 @@ function sourceAuthority(records: EvidenceRecord[]): DimensionResult {
    * somebody's own words from somebody else's regard is stated in the
    * report, once, rather than contradicted here on every audit. See OQ-25.
    */
+  const excluded: string[] = [];
+  if (ours > 0) {
+    excluded.push(`${ours} ${ours > 1 ? 'results were' : 'result was'} placed on your behalf`);
+  }
+  if (yours > 0) {
+    excluded.push(`${yours} you told us you wrote or placed yourself`);
+  }
+
+  const tail = excluded.length > 0 ? ` ${excluded.join('; ')}, and not counted here.` : '';
+
   const explanation =
     independent.length === 0
-      ? ours > 0
-        ? `No third-party coverage. ${ours} result${ours > 1 ? 's were' : ' was'} placed on your behalf and ${ours > 1 ? 'are' : 'is'} not counted here.`
+      ? excluded.length > 0
+        ? `No third-party coverage.${tail}`
         : 'No third-party coverage was found.'
-      : ours > 0
-        ? `${independent.length} piece${independent.length > 1 ? 's' : ''} of third-party coverage. ${ours} placed on your behalf and not counted here.`
-        : `${independent.length} piece${independent.length > 1 ? 's' : ''} of third-party coverage.`;
+      : `${independent.length} piece${independent.length > 1 ? 's' : ''} of third-party coverage.${tail}`;
 
   // Caps at roughly three solid, recent mentions. Not scaling past that is
   // deliberate: this must not reward press-release spam.

@@ -11,13 +11,19 @@
  * to display.
  */
 import {
+  awaitingAuthorship,
   rescore,
   type EvidenceRecord,
   type PresenceScore,
   type RiskAssessment,
   type ScoredOutputs,
 } from '@rep/domain';
-import type { AccountScope as Scope, IdentityDecision, StoredScan } from './repository.ts';
+import type {
+  AccountScope as Scope,
+  AuthorshipDecision,
+  IdentityDecision,
+  StoredScan,
+} from './repository.ts';
 import { applyReviewDecisions, type ReviewDecision } from './review.ts';
 
 /**
@@ -55,11 +61,59 @@ export function applyDecisions(
   });
 }
 
+/**
+ * Applies the customer's answer about who wrote a result.
+ *
+ * Only `authored` changes anything. It sets the record to the customer's own
+ * work on a property they effectively control, which `isIndependent` in the
+ * engine already excludes from Source Authority, so the dimension falls. That
+ * is the honest direction and it is the point: a founder who tells the truth
+ * about their own guest column gets a lower number than one who says nothing.
+ *
+ * `not_authored` deliberately changes nothing about the record. It is stored
+ * so the question stops being asked, not so it can move a score, and a
+ * customer saying "somebody else wrote this" is agreeing with the default
+ * rather than overriding it.
+ *
+ * The engine's original reading is untouched either way: the answer lives in
+ * its own table and is applied here when the report is built, so the pair
+ * survives and we can find out where the engine is wrong. Same reasoning as
+ * rule 16r for reviewers.
+ */
+export function applyAuthorship(
+  evidence: EvidenceRecord[],
+  decisions: AuthorshipDecision[]
+): EvidenceRecord[] {
+  if (decisions.length === 0) return evidence;
+
+  const byId = new Map(decisions.map((d) => [d.evidenceId, d]));
+
+  return evidence.map((e) => {
+    if (byId.get(e.id)?.decision !== 'authored') return e;
+
+    return {
+      ...e,
+      authorship: {
+        ...e.authorship,
+        createdBy: 'customer',
+        distribution: 'owned',
+        editorialIndependence: 'not_applicable',
+      },
+    };
+  });
+}
+
 export interface RebuiltReport extends ScoredOutputs {
   scanId: string;
   evidence: EvidenceRecord[];
   decisionCount: number;
   reviewCount: number;
+  /**
+   * Results counted as third-party coverage that the customer has not ruled
+   * on. Carried on the report rather than derived in the interface so the
+   * route, the screen and the tests agree on the set.
+   */
+  awaitingAuthorship: EvidenceRecord[];
 }
 
 export function rebuildReport(
@@ -78,7 +132,14 @@ export function rebuildReport(
    * them, so their "not me" stands even over a reviewer who upheld it.
    */
   const reviewed = applyReviewDecisions(scan.evidence, options.reviews ?? []);
-  const evidence = applyDecisions(reviewed, scan.decisions);
+  const identified = applyDecisions(reviewed, scan.decisions);
+
+  /**
+   * Authorship last, because it reads `identityStatus`: a result the customer
+   * has just said is not them is not one to ask them who wrote.
+   */
+  const authorshipDecisions = scan.authorshipDecisions ?? [];
+  const evidence = applyAuthorship(identified, authorshipDecisions);
 
   const scored = rescore({
     identity: scan.identity,
@@ -94,6 +155,10 @@ export function rebuildReport(
     evidence,
     decisionCount: scan.decisions.length,
     reviewCount: options.reviews?.length ?? 0,
+    awaitingAuthorship: awaitingAuthorship(
+      evidence,
+      authorshipDecisions.map((d) => d.evidenceId)
+    ),
   };
 }
 

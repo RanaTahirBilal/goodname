@@ -496,13 +496,40 @@ consequences that have to be built in rather than discovered.
     somebody told the truth carries the record of why. Otherwise the drop
     is indistinguishable from a methodology change.
 
-**Shape of the implementation.** The engine needs nothing: `isIndependent`
-already excludes `createdBy: 'customer'`, and the storage already persists
-authorship so a rescore cannot quietly re-credit it. What is missing is
-every way of getting the answer in. A decision table scoped to the
-account, a route, the question on the record beside the identity one, and
-the rescore. Per rule 16af, those land in one change or the right does not
-exist.
+**Built 23 November 2026.** Migration 10 adds `authorship_decisions`,
+scoped to the account, unique per result, swept with the scan and listed in
+`ACCOUNT_OWNED_TABLES` so a deletion request reaches it.
+`POST /api/scan/[id]/authorship` records the answer and rescores with a
+stated reason. The question appears under the dimensions, and
+`awaitingAuthorship` on the report payload decides which results it is
+asked about: coverage that is counted, not already attributed, not already
+answered, and not one the customer has said is not them.
+
+The three consequences above are each held by a test. Silence is not a
+denial, an answered result stops being asked about, and the answer is an
+audited event with an append-only snapshot.
+
+Verified on a real report rather than in a test: the founder fixture
+offered the three results it should — the podcast, the guest column and the
+reporter's funding story — and claiming the podcast moved Source Authority
+from 0.71 to 0.47 and the presence score from 72 to 67, with the history
+row reading `customer marked ev-005 authored` beside the original 72.
+
+**And a defect that only existed because the button existed.** With the
+answer recorded, the dimension explained itself as "1 placed on your
+behalf": one count had covered every reason a result was excluded, which
+was right while a placement was the only reason. The first time a customer
+claimed their own podcast appearance, the report told them we had placed
+it — us taking credit for their work in the sentence whose whole purpose is
+declining to take credit for ours. The two reasons are now counted and
+named separately. It took one click to find and would never have shown up
+in the diff.
+
+**What is still open underneath this.** Nobody has to answer, so for most
+customers the figure stays as it is and carries the limitation instead. The
+question is only asked where it can change something, which means a founder
+who ignores it is scored exactly as before. That is the honest resting
+state, not a solved problem.
 
 **Found while verifying this:** `demo.ts` ran every scenario against one
 hardcoded identity, Jensen Adoni. `SCENARIO_SUBJECT` has said since the

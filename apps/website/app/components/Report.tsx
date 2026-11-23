@@ -45,6 +45,8 @@ export interface CompleteReport {
   scan: Scan;
   evidence: EvidenceRecord[];
   awaitingConfirmation: EvidenceRecord[];
+  /** Counted as third-party coverage, with nobody having said who wrote it. */
+  awaitingAuthorship?: EvidenceRecord[];
   presence: PresenceScore;
   risk: RiskAssessment;
   confidence: ConfidenceReport;
@@ -1458,16 +1460,127 @@ function History({ entries }: { entries: ScoreHistoryEntry[] }) {
   );
 }
 
+export type AuthorshipHandler = (
+  evidenceId: string,
+  decision: 'authored' | 'not_authored'
+) => void;
+
+/**
+ * The question Source Authority cannot answer for itself.
+ *
+ * The dimension counts results on domains the customer does not control,
+ * classified as coverage, and calls the total third-party coverage. It cannot
+ * see who wrote the words. A guest column, a podcast appearance and a
+ * reporter's story are identical to it, and the person that misreads is the
+ * founder whose presence is mostly their own.
+ *
+ * Three things about this block are deliberate and should survive editing.
+ *
+ * **It says the answer will lower the number.** The honest phrasing is the
+ * unattractive one. "Help us improve your score" would be false, and a
+ * customer who finds out afterwards that answering cost them points has been
+ * tricked into it. So the cost is stated before the buttons, not after.
+ *
+ * **Neither button is the default.** Nothing is preselected and the two read
+ * as equal choices, for the same reason Uphold is last in the review queue:
+ * the answer that changes somebody's report should be deliberate rather than
+ * the one that happens to be under the cursor.
+ *
+ * **Ignoring it is a legitimate answer with a stated consequence.** The last
+ * line says an unanswered result stays counted. Hiding that would make
+ * silence look neutral when it is the option that keeps the higher number.
+ *
+ * See OQ-25.
+ */
+function Authorship({
+  awaiting,
+  onAuthorship,
+  pendingId,
+}: {
+  awaiting: EvidenceRecord[];
+  onAuthorship?: AuthorshipHandler;
+  pendingId?: string | null;
+}) {
+  if (awaiting.length === 0) return null;
+
+  return (
+    <section className="card stack" style={{ ['--gap' as string]: '12px' }}>
+      <h2 style={{ fontSize: '1.25rem' }}>Did you write or place any of these?</h2>
+
+      <p className="small">
+        Source Authority counts these as other people choosing to write about you. We cannot
+        tell that from your own words on somebody else's site: a guest column, a podcast
+        appearance or a profile you filled in looks the same to us.
+      </p>
+
+      <Notice tone="warning" title="Answering will usually lower this score">
+        <p className="small" style={{ marginTop: 6 }}>
+          Anything you wrote or placed yourself stops counting as coverage somebody gave you,
+          so Source Authority falls. We would rather show you a lower number that means
+          something than a higher one that does not.
+        </p>
+      </Notice>
+
+      <div className="stack" style={{ ['--gap' as string]: '10px' }}>
+        {awaiting.map((e) => (
+          <div
+            key={e.id}
+            style={{
+              padding: 14,
+              background: 'var(--surface-sunken)',
+              borderRadius: 'var(--radius)',
+            }}
+          >
+            <div className="row" style={{ gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+              <span className="pill pill-neutral">{e.sourceName}</span>
+              {e.publishedAt && <span className="small">Published {when(e.publishedAt)}</span>}
+            </div>
+            <p style={{ fontSize: '0.9375rem', fontWeight: 600 }}>{e.title}</p>
+
+            <div className="row" style={{ gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ minHeight: 40 }}
+                disabled={pendingId === e.id || !onAuthorship}
+                onClick={() => onAuthorship?.(e.id, 'authored')}
+              >
+                {pendingId === e.id ? 'Saving…' : 'I wrote or placed this'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ minHeight: 40 }}
+                disabled={pendingId === e.id || !onAuthorship}
+                onClick={() => onAuthorship?.(e.id, 'not_authored')}
+              >
+                Somebody else did
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <p className="small">
+        You do not have to answer. Anything you leave stays counted as third-party coverage,
+        which is what it is counted as now.
+      </p>
+    </section>
+  );
+}
+
 export function Report({
   report,
   name,
   onDecision,
+  onAuthorship,
   pendingId,
   history = [],
 }: {
   report: CompleteReport;
   name: string;
   onDecision?: DecisionHandler;
+  onAuthorship?: AuthorshipHandler;
   pendingId?: string | null;
   history?: ScoreHistoryEntry[];
 }) {
@@ -1495,6 +1608,11 @@ export function Report({
 
       <Findings risk={report.risk} evidence={report.evidence} />
       <Dimensions presence={report.presence} />
+      <Authorship
+        awaiting={report.awaitingAuthorship ?? []}
+        onAuthorship={onAuthorship}
+        pendingId={pendingId}
+      />
       <Confidence
         confidence={report.confidence}
         awaiting={report.awaitingConfirmation}

@@ -291,6 +291,31 @@ export default function AuditClient() {
     }
   }
 
+  /**
+   * The authorship answer, posted the same way and for the same reason: the
+   * server recomputes, the client re-reads. A local guess at the new Source
+   * Authority would be a second implementation of the scoring rules.
+   */
+  async function attribute(evidenceId: string, decision: 'authored' | 'not_authored') {
+    const scanId = response && 'scanId' in response ? response.scanId : undefined;
+    if (!scanId) return;
+
+    setPendingId(evidenceId);
+    try {
+      await fetch(`/api/scan/${scanId}/authorship`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ evidenceId, decision }),
+      });
+
+      const res = await fetch(`/api/scan/${scanId}`);
+      const fresh: ApiResponse = await res.json();
+      if (fresh.status === 'complete') setResponse(fresh);
+    } finally {
+      setPendingId(null);
+    }
+  }
+
   if (state === 'done' && response?.status === 'complete') {
     return (
       <div className="wrap" style={{ padding: '40px 24px 64px' }}>
@@ -298,6 +323,7 @@ export default function AuditClient() {
           report={response}
           name={form.fullName}
           onDecision={decide}
+          onAuthorship={attribute}
           pendingId={pendingId}
           history={('presenceHistory' in response && response.presenceHistory) || []}
         />

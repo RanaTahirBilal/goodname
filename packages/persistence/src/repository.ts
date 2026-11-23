@@ -87,11 +87,28 @@ export interface ScanSummary {
 export interface StoredScan extends ScanSummary {
   evidence: EvidenceRecord[];
   decisions: IdentityDecision[];
+  /** Who wrote it, where the customer has said. See OQ-25. */
+  authorshipDecisions: AuthorshipDecision[];
 }
 
 export interface IdentityDecision {
   evidenceId: string;
   decision: 'confirmed' | 'rejected';
+  decidedAt: string;
+  decidedBy: string;
+}
+
+/**
+ * The customer's answer to "did you write or place this".
+ *
+ * A separate decision from identity, and deliberately a separate word.
+ * `confirmed` and `rejected` answer whether a result is *about* them;
+ * `authored` and `not_authored` answer whose words it is. Both can be true at
+ * once and they move different numbers.
+ */
+export interface AuthorshipDecision {
+  evidenceId: string;
+  decision: 'authored' | 'not_authored';
   decidedAt: string;
   decidedBy: string;
 }
@@ -136,6 +153,12 @@ export const ACCOUNT_OWNED_TABLES = [
   // reviewed could not be deleted at all — the foreign key refused, the
   // transaction rolled back, and the request failed with nothing removed.
   'review_decisions',
+  /**
+   * Before `evidence` and `scans` for the same reason: it holds a foreign key
+   * to the scan. Left out, the deletion request for any customer who had
+   * answered an authorship question would fail with nothing removed.
+   */
+  'authorship_decisions',
   /**
    * Jobs hold the identity in their payload: the name, employer and city we
    * searched for. That is the personal data a deletion request is about,
@@ -456,6 +479,7 @@ export class ScanRepository {
       ...this.toSummary(r),
       evidence: this.getEvidence(scope, scanId),
       decisions: this.getDecisions(scope, scanId),
+      authorshipDecisions: this.getAuthorshipDecisions(scope, scanId),
     };
   }
 
@@ -710,6 +734,90 @@ export class ScanRepository {
       return {
         evidenceId: d.evidence_id,
         decision: d.decision as 'confirmed' | 'rejected',
+        decidedAt: d.decided_at,
+        decidedBy: d.decided_by,
+      };
+    });
+  }
+
+  /* --------------------------------------------- authorship decisions */
+
+  /**
+   * Records the customer saying whether a result is their own words.
+   *
+   * Same shape as `recordDecision` and deliberately so, down to re-checking
+   * that the scan and the evidence belong to this account: the cookie says
+   * who is asking, never what they may touch.
+   *
+   * The thing worth noticing is what this does to the customer. Answering
+   * `authored` takes the record out of Source Authority, so telling the truth
+   * about your own guest column lowers your own score. That is the honest
+   * direction and it is the reason rule 9 exists, but it means the answer has
+   * to be recorded with the same care as a decision that helps them: logged,
+   * attributable, and overwritable only in the open.
+   */
+  recordAuthorshipDecision(
+    scope: AccountScope,
+    scanId: string,
+    evidenceId: string,
+    decision: 'authored' | 'not_authored'
+  ): void {
+    const scan = this.db
+      .prepare('SELECT id FROM scans WHERE account_id = ? AND id = ?')
+      .get(scope.accountId, scanId);
+    if (!scan) throw new Error('Scan not found for this account.');
+
+    const exists = this.db
+      .prepare('SELECT id FROM evidence WHERE account_id = ? AND scan_id = ? AND id = ?')
+      .get(scope.accountId, scanId, evidenceId);
+    if (!exists) throw new Error('Evidence not found for this scan.');
+
+    transaction(this.db, () => {
+      this.db
+        .prepare('DELETE FROM authorship_decisions WHERE scan_id = ? AND evidence_id = ?')
+        .run(scanId, evidenceId);
+
+      this.db
+        .prepare(
+          `INSERT INTO authorship_decisions
+             (id, account_id, scan_id, evidence_id, decision, decided_at, decided_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          newId('aut'),
+          scope.accountId,
+          scanId,
+          evidenceId,
+          decision,
+          new Date().toISOString(),
+          scope.actor
+        );
+
+      recordEvent(this.db, {
+        accountId: scope.accountId,
+        actor: scope.actor,
+        action: 'authorship.decided',
+        subjectType: 'evidence',
+        subjectId: evidenceId,
+        metadata: { scanId, decision },
+      });
+    });
+  }
+
+  getAuthorshipDecisions(scope: AccountScope, scanId: string): AuthorshipDecision[] {
+    const rows = this.db
+      .prepare(
+        `SELECT evidence_id, decision, decided_at, decided_by
+           FROM authorship_decisions
+          WHERE account_id = ? AND scan_id = ?`
+      )
+      .all(scope.accountId, scanId);
+
+    return rows.map((raw) => {
+      const d = row<Record<string, string>>(raw);
+      return {
+        evidenceId: d.evidence_id,
+        decision: d.decision as 'authored' | 'not_authored',
         decidedAt: d.decided_at,
         decidedBy: d.decided_by,
       };

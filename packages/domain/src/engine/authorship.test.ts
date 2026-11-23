@@ -262,3 +262,58 @@ test('nothing is guessed at when no placement is declared', () => {
   assert.equal(record.authorship.editorialIndependence, 'not_verified');
   assert.equal(record.authorship.campaignId, undefined);
 });
+
+/**
+ * Whose exclusion it was.
+ *
+ * One count used to cover every reason a result was left out, which was fine
+ * while a placement was the only way to be left out. Once the customer could
+ * answer "I wrote that", the report told them their own guest column had been
+ * "placed on your behalf": us claiming their work, in the sentence that
+ * exists to decline claiming ours. Caught by clicking the button on a real
+ * report, not by reading the change.
+ */
+test('the customer own words are not described as something we placed', () => {
+  const MINE: Authorship = {
+    createdBy: 'customer',
+    distribution: 'owned',
+    editorialIndependence: 'not_applicable',
+  };
+
+  const explanation =
+    authorityOf([
+      evidence({ classification: 'earned', authority: 0.8, authorship: THEIRS }),
+      evidence({ classification: 'earned', authority: 0.8, authorship: MINE }),
+    ])?.explanation ?? '';
+
+  assert.match(explanation, /1 piece of third-party coverage/);
+  assert.match(
+    explanation,
+    /you told us you wrote or placed yourself/,
+    'the customer is not told why their own work was left out'
+  );
+  assert.doesNotMatch(
+    explanation,
+    /placed on your behalf/,
+    'the customer own work is attributed to us'
+  );
+});
+
+/** Both reasons at once, each named as itself. */
+test('our placement and the customer own words are counted separately', () => {
+  const MINE: Authorship = {
+    createdBy: 'customer',
+    distribution: 'owned',
+    editorialIndependence: 'not_applicable',
+  };
+
+  const explanation =
+    authorityOf([
+      evidence({ classification: 'earned', authority: 0.8, authorship: THEIRS }),
+      evidence({ classification: 'earned', authority: 0.8, authorship: OURS }),
+      evidence({ classification: 'earned', authority: 0.8, authorship: MINE }),
+    ])?.explanation ?? '';
+
+  assert.match(explanation, /1 result was placed on your behalf/);
+  assert.match(explanation, /1 you told us you wrote or placed yourself/);
+});

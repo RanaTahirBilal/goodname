@@ -187,6 +187,16 @@ export function enforceRetention(
        */
       db.prepare('DELETE FROM identity_decisions WHERE scan_id = ?').run(scanId);
 
+      /**
+       * And the customer's answer about who wrote it, for the same reason.
+       *
+       * It is a statement about a quotation we no longer hold. The score it
+       * affected survives in the snapshots, with the reason it changed,
+       * which is the part that has to outlive the excerpt: a number, a
+       * coverage fraction and a methodology version are not a dossier.
+       */
+      db.prepare('DELETE FROM authorship_decisions WHERE scan_id = ?').run(scanId);
+
       db.prepare('UPDATE scans SET evidence_expired_at = ? WHERE id = ?').run(now, scanId);
       result.scansExpired++;
     }

@@ -10,6 +10,7 @@ export * from './engine/risk.ts';
 export * from './engine/confidence.ts';
 export * from './engine/recommend.ts';
 export * from './engine/findings.ts';
+export * from './engine/coverage.ts';
 export * from './providers/fixture.ts';
 export * from './safeguards.ts';
 export * from './audit.ts';

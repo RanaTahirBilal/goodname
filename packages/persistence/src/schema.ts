@@ -513,4 +513,47 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_evidence_campaign ON evidence (campaign_id);
     `,
   },
+  {
+    version: 10,
+    name: 'authorship_decisions',
+    sql: `
+      /**
+       * The customer telling us whose words a result is.
+       *
+       * Migration 9 gave a record somewhere to say who wrote it. Nothing
+       * could fill that in for material the *customer* placed: a placement
+       * only describes work we did, so a founder's guest column and a
+       * reporter's story about them arrived identical and both counted as
+       * coverage. See OQ-25.
+       *
+       * Its own table rather than a column on evidence, for the same reason
+       * identity decisions are their own table: the engine's reading and the
+       * customer's answer are different claims and keeping both is how you
+       * find out where the engine is wrong. Overwriting the record would
+       * destroy the comparison.
+       *
+       * "authored" means the customer wrote or placed it, which takes it out
+       * of Source Authority. "not_authored" changes no score at all and is
+       * stored anyway, because the alternative is a question that reappears
+       * for ever and a customer who cannot make it stop without lying.
+       *
+       * The absence of a row is neither answer. Silence must not read as
+       * "not_authored", or ignoring the question becomes the way to keep the
+       * flattering number.
+       */
+      CREATE TABLE authorship_decisions (
+        id            TEXT PRIMARY KEY,
+        account_id    TEXT NOT NULL REFERENCES accounts(id),
+        scan_id       TEXT NOT NULL REFERENCES scans(id),
+        evidence_id   TEXT NOT NULL,
+        decision      TEXT NOT NULL CHECK (decision IN ('authored', 'not_authored')),
+        decided_at    TEXT NOT NULL,
+        decided_by    TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX idx_authorship_unique
+        ON authorship_decisions (scan_id, evidence_id);
+      CREATE INDEX idx_authorship_account
+        ON authorship_decisions (account_id, scan_id);
+    `,
+  },
 ];

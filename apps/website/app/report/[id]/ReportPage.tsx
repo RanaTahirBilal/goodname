@@ -51,6 +51,28 @@ export default function ReportPage({ scanId }: { scanId: string }) {
     }
   }
 
+  /**
+   * The same handler for the authorship question.
+   *
+   * Separate from `decide` because the two answers are different claims about
+   * a result and go to different tables: whether it is about you, and whose
+   * words it is. Collapsing them into one endpoint with a kind parameter
+   * would make it possible to post the wrong one.
+   */
+  async function attribute(evidenceId: string, decision: 'authored' | 'not_authored') {
+    setPendingId(evidenceId);
+    try {
+      await fetch(`/api/scan/${encodeURIComponent(scanId)}/authorship`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ evidenceId, decision }),
+      });
+      await load();
+    } finally {
+      setPendingId(null);
+    }
+  }
+
   if (!data) return <p className="small">Loading…</p>;
 
   if (data.status === 'no_session') {
@@ -138,6 +160,7 @@ export default function ReportPage({ scanId }: { scanId: string }) {
         report={data}
         name={data.identity.fullName}
         onDecision={decide}
+        onAuthorship={attribute}
         pendingId={pendingId}
         history={data.presenceHistory ?? []}
       />
