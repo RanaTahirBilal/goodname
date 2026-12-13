@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Fraunces, Inter } from 'next/font/google';
 import { INDEXABLE, ORIGIN } from '../src/seo.ts';
 import './globals.css';
+import { SessionNav } from './components/SessionNav.tsx';
 
 /**
  * The type pairing, self-hosted.
@@ -182,9 +183,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <a href="/audit" className="small nav-compact" style={{ fontWeight: 600 }}>
                 Check My Reputation
               </a>
-              <a href="/signin" className="small" style={{ fontWeight: 600 }}>
-                Sign in
-              </a>
+              <SessionNav />
             </nav>
           </div>
         </header>

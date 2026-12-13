@@ -15,6 +15,7 @@
  * instead of pointing at an inbox that will stay empty.
  */
 import { useState } from 'react';
+import { SESSION_CHANGED } from '../components/SessionNav.tsx';
 import { Icon } from '../components/Icon';
 import { Notice } from '../components/Notice';
 
@@ -82,6 +83,9 @@ export default function SignInClient() {
         setClaimed(Boolean(data.claimed));
         setOrphaned(Number(data.orphanedScans ?? 0));
         setStage('done');
+        // This page does not navigate on success, so the header has to be
+        // told. See SessionNav.
+        window.dispatchEvent(new Event(SESSION_CHANGED));
       } else {
         setError(data.message ?? 'That did not work.');
       }
