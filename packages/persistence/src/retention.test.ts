@@ -47,6 +47,22 @@ const days = (iso: string, n: number): string =>
 
 const NOW = '2026-11-01T00:00:00.000Z';
 
+/**
+ * A clock `n` days past the real one.
+ *
+ * Evidence rows are backdated by `ageEvidence`, so a fixed `NOW` is a fine
+ * clock to judge them against. Jobs, sessions and sign-in codes are not:
+ * they are written by the repository with the real clock, so judging them
+ * against `NOW` plus a fixed offset works only while the real date has not
+ * caught up with that offset. It stopped working on 1 December 2026, when
+ * `NOW` plus 60 days landed on the day the rows were being created and two
+ * passes deleted nothing. The tests had not changed; the date had.
+ *
+ * Anything measuring the age of a row the repository stamped itself is
+ * therefore measured from today.
+ */
+const laterThanNow = (n: number): string => days(new Date().toISOString(), n);
+
 async function setup(scenario = 'official_finding') {
   const db = open({ location: ':memory:' });
   const repo = new ScanRepository(db);
@@ -338,7 +354,7 @@ test('a review decision past its own period does go', async () => {
   const item = review.queue(rScope)[0];
   review.decide(rScope, scanId, item.evidenceId, 'uphold', 'Checked against the source.');
 
-  const later = days(NOW, 800);
+  const later = laterThanNow(800);
   const result = enforceRetention(db, DEFAULT_RETENTION, later);
 
   assert.equal(result.reviewDecisionsDeleted, 1);
@@ -360,7 +376,7 @@ test('a finished job and its payload are cleared', async () => {
   };
   assert.ok(before.payload.includes('Jensen Adoni'));
 
-  const result = enforceRetention(db, DEFAULT_RETENTION, days(NOW, 60));
+  const result = enforceRetention(db, DEFAULT_RETENTION, laterThanNow(60));
   assert.equal(result.jobsDeleted, 1);
 });
 
@@ -368,7 +384,7 @@ test('an unfinished job is never cleared, however old', async () => {
   const { db, queue, scope } = await setup();
   queue.enqueue(scope, { type: 'audit', payload: {} });
 
-  const result = enforceRetention(db, DEFAULT_RETENTION, days(NOW, 3650));
+  const result = enforceRetention(db, DEFAULT_RETENTION, laterThanNow(3650));
 
   assert.equal(result.jobsDeleted, 0);
   const left = db.prepare('SELECT COUNT(*) AS n FROM jobs').get() as { n: number };
@@ -386,7 +402,14 @@ test('dead sessions are cleared and live ones are not', async () => {
   const staffDead = staffAuth.createSession(staff.id);
   staffAuth.revokeSession(staffDead);
 
-  const result = enforceRetention(db, DEFAULT_RETENTION, days(NOW, 60));
+  /**
+   * The clock has to sit inside a window, not merely in the future. A
+   * revoked row is cleared 30 days after revocation, and a live customer
+   * session expires 30 days after it is issued, so a clock 60 days out
+   * clears both and the test stops distinguishing a dead session from a
+   * live one. 45 days is past the first boundary and short of the second.
+   */
+  const result = enforceRetention(db, DEFAULT_RETENTION, laterThanNow(45));
 
   assert.equal(result.sessionsDeleted, 1);
   assert.equal(result.staffSessionsDeleted, 1);
