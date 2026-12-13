@@ -459,7 +459,7 @@ export default function AuditClient() {
               </select>
               <span className="hint">
                 No live search provider is connected yet, so audits run against fixture
-                data describing invented people &mdash; an attorney, a physician and a
+                data describing invented people: an attorney, a physician and a
                 founder. The form is not filled in for you.
               </span>
               <button

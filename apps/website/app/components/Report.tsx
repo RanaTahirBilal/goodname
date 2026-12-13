@@ -742,7 +742,7 @@ function Dimensions({ presence }: { presence: PresenceScore }) {
           <p style={{ fontWeight: 600, fontSize: '0.9375rem' }}>
             {d.label}
             {d.value === null && (
-              <span className="small" style={{ fontWeight: 400 }}> &mdash; not applicable</span>
+              <span className="small" style={{ fontWeight: 400 }}> (not applicable)</span>
             )}
           </p>
           <p className="small" style={{ marginTop: 'var(--s-1)' }}>{d.explanation}</p>

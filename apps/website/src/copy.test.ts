@@ -49,7 +49,17 @@ const ROOTS = [
 /** Quoted third-party content. See the note above. */
 const VERBATIM = join('providers', 'fixture.ts');
 
-const DASH = /[–—]/;
+/**
+ * The character, and the ways of writing it that are not the character.
+ *
+ * JSX renders `&mdash;` as an em dash, so a pattern that only matches the
+ * literal character passes a file whose rendered page breaks the rule. Two
+ * of them were in the product for weeks, on the audit form and in the
+ * report, and neither this test nor a reader of the source would have
+ * noticed: the source says "mdash" and the screen says the dash. Entities
+ * and escapes are therefore the same offence as the character.
+ */
+const DASH = /[\u2013\u2014]|&(?:mdash|ndash|#8212|#8211|#x201[34]);|\\u201[34]/i;
 
 function sources(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -152,4 +162,13 @@ test('the scan actually finds something when there is something to find', () => 
 
   const commentOnly = withoutComments("// a comment — with a dash\n");
   assert.ok(!DASH.test(commentOnly), 'comments are being scanned as interface text');
+
+  /**
+   * The escape hatch that was actually used. A reviewer reading
+   * `&mdash;` does not see a dash, which is what let two of these sit in
+   * shipped interface text while this file reported a clean codebase.
+   */
+  assert.ok(DASH.test('<span>&mdash; not applicable</span>'), 'an HTML em dash entity is not caught');
+  assert.ok(DASH.test('people &ndash; an attorney'), 'an HTML en dash entity is not caught');
+  assert.ok(DASH.test("'before \\u2014 after'"), 'an escaped em dash is not caught');
 });
